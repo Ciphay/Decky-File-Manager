@@ -28,7 +28,6 @@ function detectLocale(): string {
     if (/^fr(?:[-_]|$)/i.test(candidate)) return "fr";
     if (/^de(?:[-_]|$)/i.test(candidate)) return "de";
   } catch {
-    // usa o idioma padrão
   }
   return "en";
 }

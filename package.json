@@ -23,6 +23,7 @@
   ],
   "author": "Ciphay",
   "license": "BSD-3-Clause",
+  "repository": "https://github.com/Ciphay/Decky-File-Manager",
   "bugs": {
     "url": "https://github.com/Ciphay/Decky-File-Manager/issues"
   },

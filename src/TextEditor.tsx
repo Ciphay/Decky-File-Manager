@@ -38,7 +38,6 @@ export default function TextEditor() {
       try {
         input.setSelectionRange(cursor, cursor);
       } catch {
-        // alguns tipos de input não suportam seleção
       }
     }, 0);
   }, []);
