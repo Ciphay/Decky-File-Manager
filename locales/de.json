@@ -151,5 +151,8 @@
   "drive.password.wrong": "Falsches Passwort, versuche es erneut.",
   "drive.error.unmount": "Gerät konnte nicht ausgehängt werden",
   "drive.error.rename": "Laufwerk konnte nicht umbenannt werden",
-  "action.confirm": "Bestätigen"
+  "action.confirm": "Bestätigen",
+  "settings.pin_to_steam_menu": "An Steam-Menü anheften",
+  "settings.pin_to_steam_menu_desc": "Dateimanager im Steam-Hauptmenü anzeigen.",
+  "settings.pin_to_steam_menu_unavailable": "Das Steam-Menü konnte nicht aktualisiert werden. Öffnen Sie den Dateimanager über dieses Panel."
 }

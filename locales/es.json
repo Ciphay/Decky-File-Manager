@@ -151,5 +151,8 @@
   "drive.password.wrong": "Contraseña incorrecta, inténtalo de nuevo.",
   "drive.error.unmount": "No se pudo desmontar el dispositivo",
   "drive.error.rename": "No se pudo renombrar la unidad",
-  "action.confirm": "Confirmar"
+  "action.confirm": "Confirmar",
+  "settings.pin_to_steam_menu": "Fijar en el menú de Steam",
+  "settings.pin_to_steam_menu_desc": "Mostrar el Administrador de archivos en el menú principal de Steam.",
+  "settings.pin_to_steam_menu_unavailable": "No se pudo actualizar el menú de Steam. Abre el Administrador de archivos desde este panel."
 }

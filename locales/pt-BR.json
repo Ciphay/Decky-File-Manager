@@ -151,5 +151,8 @@
   "drive.password.wrong": "Senha incorreta, tente novamente.",
   "drive.error.unmount": "Não foi possível desmontar o dispositivo",
   "drive.error.rename": "Não foi possível renomear a unidade",
-  "action.confirm": "Confirmar"
+  "action.confirm": "Confirmar",
+  "settings.pin_to_steam_menu": "Fixar no menu da Steam",
+  "settings.pin_to_steam_menu_desc": "Mostrar o Gerenciador de arquivos no menu principal da Steam.",
+  "settings.pin_to_steam_menu_unavailable": "Não foi possível atualizar o menu da Steam. Abra o Gerenciador de arquivos por este painel."
 }

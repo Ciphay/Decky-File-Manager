@@ -94,3 +94,5 @@ export const getGameInstallDir = callable<[number, string | null], { success: bo
 export const getScreenshotsDir = callable<[number], { success: boolean; path?: string; error?: string }>("get_screenshots_dir");
 
 export const isGamescopeSession = callable<[], { gamescope: boolean }>("is_gamescope_session");
+export const getSettings = callable<[], { default_path?: string; pin_to_steam_menu?: boolean }>("get_settings");
+export const setPinToSteamMenu = callable<[boolean], { success?: boolean; pin_to_steam_menu?: boolean }>("set_pin_to_steam_menu");

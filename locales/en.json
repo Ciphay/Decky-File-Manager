@@ -151,5 +151,8 @@
   "drive.password.wrong": "Wrong password, try again.",
   "drive.error.unmount": "Could not unmount the device",
   "drive.error.rename": "Could not rename the drive",
-  "action.confirm": "Confirm"
+  "action.confirm": "Confirm",
+  "settings.pin_to_steam_menu": "Pin to Steam Menu",
+  "settings.pin_to_steam_menu_desc": "Show File Manager in Steam's main menu.",
+  "settings.pin_to_steam_menu_unavailable": "Steam's menu could not be updated. Open File Manager from this panel instead."
 }
