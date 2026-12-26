@@ -1,8 +1,12 @@
-import { Router, afterPatch, fakeRenderComponent, findInTree, findModuleByExport } from "@decky/ui";
+import { cloneElement, createElement, isValidElement } from "react";
+import * as deckyUI from "@decky/ui";
+import { MenuItem, Router, afterPatch, fakeRenderComponent, findInTree, findModuleByExport } from "@decky/ui";
+import { t } from "../i18n";
+import { installComponentRules } from "../steamMenus/jsxHook";
 import { setSelectionIntent } from "../utils/launchIntent";
 import { AppContext, getComponentAppContext, getMenuAppContext } from "./appContext";
 import { fetchInstallPath, getCachedInstallPath, isInstallPathLoading } from "./installPath";
-import { forceMenuUpdate, isOpeningAppContextMenu, removeExploreItem, spliceExploreLocalFilesItem } from "./menuItems";
+import { EXPLORE_ITEM_KEY, forceMenuUpdate, isOpeningAppContextMenu, removeExploreItem, spliceExploreLocalFilesItem } from "./menuItems";
 
 type Unpatchable = { unpatch: () => void };
 
@@ -108,12 +112,12 @@ const findLibraryContextMenu = () => {
 
 let activePatches: Unpatchable[] = [];
 
-export const unpatchLibraryContextMenu = () => {
+const unpatchLegacyLibraryContextMenu = () => {
   activePatches.forEach((patch) => patch?.unpatch?.());
   activePatches = [];
 };
 
-export default function patchLibraryContextMenu(): void {
+function patchLegacyLibraryContextMenu(): void {
   if (activePatches.length > 0) {
     return;
   }
@@ -185,4 +189,64 @@ export default function patchLibraryContextMenu(): void {
     }
     return component;
   }));
+}
+
+const isLibraryManageMenu = (component: unknown): component is Function =>
+  typeof component === "function"
+  && typeof component.prototype?.BuildManageSubmenu === "function"
+  && component.prototype.BuildManageSubmenu.toString().includes("#GameAction_Manage");
+
+const patchManageSubmenu = (component: Function) =>
+  afterPatch(component.prototype, "BuildManageSubmenu", function (
+    this: { props: { bInGamepadUI?: boolean } },
+    [apps],
+    submenu,
+  ) {
+    if (!this.props.bInGamepadUI || !Array.isArray(apps) || apps.length !== 1) return submenu;
+    const app = apps[0];
+    if (typeof app?.appid !== "number" || (!app.installed && !app.BIsModOrShortcut?.())) return submenu;
+    if (!isValidElement<{ children: unknown }>(submenu) || !Array.isArray(submenu.props.children)) return submenu;
+
+    const children = submenu.props.children;
+    const alreadyPresent = children.some((child) => child?.key === EXPLORE_ITEM_KEY
+      || (typeof child?.props?.onSelected === "function" && child.props.onSelected.toString().includes("BrowseLocalFiles")));
+    if (alreadyPresent) return submenu;
+
+    const item = createElement(MenuItem, {
+      key: EXPLORE_ITEM_KEY,
+      onSelected: () => void openGameFileManager(app.appid, app.display_name ?? app.name),
+    }, t("action.explore_local_files"));
+    return cloneElement(submenu, { children: [...children, item] });
+  });
+
+export default function installLibraryContextMenu(): () => void {
+  // Decky Loader 4 can look inside Steam's ES modules; Loader 3 only exposes Webpack exports.
+  const { findVar } = deckyUI as typeof deckyUI & {
+    findVar?: (filter: (candidate: unknown) => boolean) => unknown;
+  };
+  const manageMenu = findVar?.(isLibraryManageMenu);
+  if (isLibraryManageMenu(manageMenu)) {
+    const patch = patchManageSubmenu(manageMenu);
+    return () => patch.unpatch();
+  }
+
+  const managePatches: Unpatchable[] = [];
+  const restoreJsx = installComponentRules([{
+    matchesProps: (props) => props.bInGamepadUI === true && typeof props.overview?.appid === "number",
+    matchesSource: (source) => source.includes("BuildManageSubmenu(") && source.includes("#GameAction_Manage"),
+    wrap: (component) => {
+      if (isLibraryManageMenu(component)) {
+        managePatches.push(patchManageSubmenu(component));
+        unpatchLegacyLibraryContextMenu();
+      }
+      return component;
+    },
+  }]);
+  patchLegacyLibraryContextMenu();
+
+  return () => {
+    restoreJsx();
+    managePatches.forEach((patch) => patch.unpatch());
+    unpatchLegacyLibraryContextMenu();
+  };
 }
