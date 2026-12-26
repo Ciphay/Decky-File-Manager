@@ -4,7 +4,7 @@ import { SteamIcon } from "./Icons";
 import Content from "./PluginContent";
 import FileManagerPage from "./FileManagerPage";
 import TextEditor from "./TextEditor";
-import patchLibraryContextMenu, { unpatchLibraryContextMenu } from "./menuPatch/MenuPatch";
+import installLibraryContextMenu from "./menuPatch/MenuPatch";
 import { startBackgroundPolling } from "./backgroundPolling";
 import { PICK_ROUTE, installFileDialogHook } from "./fileDialog/fileDialogHook";
 import PickRoute from "./fileDialog/PickRoute";
@@ -23,7 +23,7 @@ const ROUTES: Array<[string, ComponentType]> = [
 
 export default definePlugin(() => {
   ROUTES.forEach(([path, component]) => routerHook.addRoute(path, component));
-  patchLibraryContextMenu();
+  const restoreLibraryContextMenu = installLibraryContextMenu();
   const stopPolling = startBackgroundPolling();
   const restoreFileDialog = installFileDialogHook();
   const restoreExplorer = installExplorerHooks();
@@ -51,7 +51,7 @@ export default definePlugin(() => {
       dismounted = true;
       disableMainMenuPin();
       restoreFolderMenus();
-      unpatchLibraryContextMenu();
+      restoreLibraryContextMenu();
       ROUTES.forEach(([path]) => routerHook.removeRoute(path));
     },
   };
