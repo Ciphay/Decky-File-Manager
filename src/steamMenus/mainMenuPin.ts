@@ -12,7 +12,7 @@ const RETRY_MS = 1000;
 const WRAP_MARK = "__deckyFileManagerMenu";
 const MAX_FIBERS = 20000;
 const MAX_ELEMENTS = 8000;
-const MAX_INNER_DEPTH = 6;
+const MAX_CHAIN = 32;
 
 type AnyFn = (...args: any[]) => any;
 type Fiber = {
@@ -26,13 +26,23 @@ type Fiber = {
   tag?: number;
 };
 
-type WrappedFn = AnyFn & { [WRAP_MARK]?: boolean; original?: AnyFn };
+type WrappedFn = AnyFn & {
+  [WRAP_MARK]?: boolean;
+  original?: AnyFn;
+  active?: boolean;
+};
+
+type PatchRecord = {
+  fiber: Fiber;
+  wrapper: WrappedFn;
+};
 
 let enabled = false;
 let timer: ReturnType<typeof setInterval> | null = null;
 let lastError: string | null = null;
-const patchedFibers: Array<{ fiber: Fiber; original: AnyFn }> = [];
-const wrapperCache = new WeakMap<AnyFn, AnyFn>();
+const patchedFibers: PatchRecord[] = [];
+const wrapperCache = new WeakMap<AnyFn, WrappedFn>();
+const ourWrappers = new Set<WrappedFn>();
 
 export const getMainMenuPinError = () => lastError;
 
@@ -42,10 +52,51 @@ const isClassComponent = (type: unknown): boolean => {
   return Boolean(prototype && typeof prototype === "object" && prototype.isReactComponent);
 };
 
-const isWrapped = (type: unknown): type is WrappedFn =>
+const isOurWrapper = (type: unknown): type is WrappedFn =>
   typeof type === "function" && Boolean((type as WrappedFn)[WRAP_MARK]);
 
-const originalOf = (type: AnyFn): AnyFn => (isWrapped(type) && type.original ? type.original : type);
+const isActiveWrapper = (type: unknown): type is WrappedFn => isOurWrapper(type) && type.active !== false;
+
+const nextInChain = (type: unknown): unknown => {
+  if (typeof type !== "function") return null;
+  const wrapped = type as WrappedFn & { __deckyPatch?: { original?: unknown } };
+  if (typeof wrapped.original === "function" && wrapped.original !== type) return wrapped.original;
+  const deckyOriginal = wrapped.__deckyPatch?.original;
+  if (typeof deckyOriginal === "function" && deckyOriginal !== type) return deckyOriginal;
+  return null;
+};
+
+const findOurWrapperInChain = (type: unknown): WrappedFn | null => {
+  const seen = new Set<unknown>();
+  let current: unknown = type;
+  for (let n = 0; typeof current === "function" && n < MAX_CHAIN; n++) {
+    if (seen.has(current)) break;
+    seen.add(current);
+    if (isOurWrapper(current)) return current;
+    current = nextInChain(current);
+  }
+  return null;
+};
+
+const chainHasActiveWrapper = (type: unknown): boolean => {
+  const found = findOurWrapperInChain(type);
+  return Boolean(found && found.active !== false);
+};
+
+const setOurWrappersActive = (active: boolean) => {
+  for (const wrapper of ourWrappers) wrapper.active = active;
+};
+
+const deactivateChain = (type: unknown) => {
+  const seen = new Set<unknown>();
+  let current: unknown = type;
+  for (let n = 0; typeof current === "function" && n < MAX_CHAIN; n++) {
+    if (seen.has(current)) break;
+    seen.add(current);
+    if (isOurWrapper(current)) current.active = false;
+    current = nextInChain(current);
+  }
+};
 
 const rootFiber = (): Fiber | null => {
   try {
@@ -129,12 +180,6 @@ const isMenuItem = (value: any): boolean =>
 const isOurItem = (value: any): boolean =>
   value?.key === MENU_ITEM_KEY || value?.props?.route === FILE_MANAGER_ROUTE;
 
-const looksLikeMenuInner = (value: any): boolean => {
-  const props = value?.props;
-  if (!props || typeof value.type !== "function") return false;
-  return props.menuOpen !== undefined || props.loggedIn !== undefined || (props.open !== undefined && props.bLoggedIn !== undefined);
-};
-
 const findItemsArray = (tree: unknown): any[] | null => {
   const found = deepFind(tree, (node) => Array.isArray(node) && node.some(isMenuItem));
   return Array.isArray(found) ? found : null;
@@ -148,11 +193,11 @@ const stripOurItems = (items: any[]) => {
 
 const injectItem = (tree: unknown) => {
   const items = findItemsArray(tree);
-  if (!items) return;
+  if (!items) return false;
   const existing = items.filter(isOurItem);
   if (!enabled) {
     if (existing.length) stripOurItems(items);
-    return;
+    return true;
   }
   if (existing.length > 1) {
     let kept = false;
@@ -161,12 +206,12 @@ const injectItem = (tree: unknown) => {
       if (kept) items.splice(index, 1);
       else kept = true;
     }
-    return;
+    return true;
   }
-  if (existing.length === 1) return;
+  if (existing.length === 1) return true;
 
   const template = items.find(isMenuItem) as ReactElement | undefined;
-  if (!template) return;
+  if (!template) return false;
 
   const item = cloneElement(template, {
     key: MENU_ITEM_KEY,
@@ -179,40 +224,29 @@ const injectItem = (tree: unknown) => {
   const after = items.findIndex((entry) => entry?.props?.route === AFTER_ROUTE);
   if (after >= 0) items.splice(after + 1, 0, item);
   else items.push(item);
+  return true;
 };
 
-const walkElements = (node: unknown, visit: (value: any) => void, depth = 0) => {
-  if (node == null || depth > MAX_ELEMENTS) return;
-  if (Array.isArray(node)) {
-    node.forEach((child) => walkElements(child, visit, depth + 1));
-    return;
+const wrapperFor = (original: AnyFn): WrappedFn => {
+  if (isClassComponent(original)) return original as WrappedFn;
+  const cached = wrapperCache.get(original);
+  if (cached) {
+    cached.active = enabled;
+    return cached;
   }
-  if (typeof node !== "object") return;
-  visit(node);
-  const children = (node as { props?: { children?: unknown } }).props?.children;
-  if (children != null) walkElements(children, visit, depth + 1);
-};
-
-const wrapInnerRenderers = (tree: unknown, depth: number) => {
-  if (depth > MAX_INNER_DEPTH) return;
-  walkElements(tree, (node) => {
-    if (!looksLikeMenuInner(node) || isWrapped(node.type) || isClassComponent(node.type)) return;
-    node.type = wrapperFor(node.type);
-  });
-};
-
-const wrapperFor = (original: AnyFn): AnyFn => {
-  const resolved = originalOf(original);
-  if (isClassComponent(resolved)) return original;
-  const cached = wrapperCache.get(resolved);
-  if (cached) return cached;
 
   const wrapped: WrappedFn = function (this: unknown, ...args: any[]) {
-    const ret = resolved.apply(this, args);
+    const ret = original.apply(this, args);
     if (ret == null) return ret;
     try {
-      wrapInnerRenderers(ret, 0);
-      injectItem(ret);
+      if (!wrapped.active || !enabled) {
+        injectItem(ret);
+        return ret;
+      }
+      if (!injectItem(ret)) {
+        lastError = "Steam menu items were not found";
+        return ret;
+      }
       lastError = null;
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);
@@ -221,58 +255,89 @@ const wrapperFor = (original: AnyFn): AnyFn => {
     return ret;
   };
   wrapped[WRAP_MARK] = true;
-  wrapped.original = resolved;
-  Object.defineProperty(wrapped, "name", { value: resolved.name || "DeckyFileManagerMenu" });
-  wrapperCache.set(resolved, wrapped);
+  wrapped.original = original;
+  wrapped.active = true;
+  Object.defineProperty(wrapped, "name", { value: original.name || "DeckyFileManagerMenu" });
+  wrapperCache.set(original, wrapped);
+  ourWrappers.add(wrapped);
   return wrapped;
 };
 
-const rememberPatch = (fiber: Fiber, original: AnyFn) => {
-  if (!patchedFibers.some((entry) => entry.fiber === fiber)) patchedFibers.push({ fiber, original });
+const rememberPatch = (fiber: Fiber, wrapper: WrappedFn) => {
+  const existing = patchedFibers.find((entry) => entry.fiber === fiber);
+  if (existing) {
+    existing.wrapper = wrapper;
+    return;
+  }
+  patchedFibers.push({ fiber, wrapper });
+};
+
+const syncAlternate = (fiber: Fiber, previous: unknown, wrapper: WrappedFn) => {
+  const alternate = fiber.alternate;
+  if (!alternate) return;
+  if (alternate.type === previous || alternate.type === wrapper || alternate.type == null) {
+    alternate.type = wrapper;
+  }
 };
 
 const patchFiber = (fiber: Fiber | null) => {
   if (!fiber || typeof fiber.type !== "function" || isClassComponent(fiber.type)) return;
-  if (isWrapped(fiber.type)) {
-    const original = originalOf(fiber.type);
-    if (original !== fiber.type && wrapperCache.get(original) !== fiber.type) {
-      fiber.type = original;
-      if (fiber.alternate) fiber.alternate.type = original;
-    } else {
-      rememberPatch(fiber, original);
-      return;
-    }
+  const current = fiber.type as AnyFn;
+  const existing = findOurWrapperInChain(current);
+  if (existing) {
+    existing.active = enabled;
+    rememberPatch(fiber, existing);
+    if (isActiveWrapper(current) || chainHasActiveWrapper(current)) return;
   }
-  const original = fiber.type as AnyFn;
-  const wrapped = wrapperFor(original);
+  if (chainHasActiveWrapper(current) || isActiveWrapper(current)) {
+    rememberPatch(fiber, findOurWrapperInChain(current) ?? (current as WrappedFn));
+    return;
+  }
+  const wrapped = wrapperFor(current);
+  if (wrapped === current) return;
   fiber.type = wrapped;
-  if (fiber.alternate) fiber.alternate.type = wrapped;
-  rememberPatch(fiber, original);
+  syncAlternate(fiber, current, wrapped);
+  rememberPatch(fiber, wrapped);
 };
 
-const refreshFiber = (fiber: Fiber | null) => {
-  for (let current = fiber, n = 0; current && n < 80; current = current.return ?? null, n++) {
-    try {
-      current.stateNode?.forceUpdate?.();
-    } catch {
-      /* ignore */
-    }
-  }
+const isInnerMenuFiber = (fiber: Fiber): boolean => {
+  const props = fiber?.memoizedProps;
+  return Boolean(
+    props &&
+      props.loggedIn !== undefined &&
+      props.menuOpen !== undefined &&
+      typeof fiber.type === "function" &&
+      !isClassComponent(fiber.type),
+  );
+};
+
+const isLegacyMenuFiber = (fiber: Fiber): boolean => {
+  const props = fiber?.memoizedProps;
+  return Boolean(
+    props &&
+      props.bLoggedIn !== undefined &&
+      props.open !== undefined &&
+      "popup" in props &&
+      typeof fiber.type === "function" &&
+      !isClassComponent(fiber.type),
+  );
+};
+
+const findMenuContainer = (): Fiber | null => {
+  const root = rootFiber();
+  if (!root) return null;
+  return findFiber(root, (fiber) => fiber?.memoizedProps?.navID === CONTAINER_NAV_ID);
 };
 
 const findMenuHost = (): Fiber | null => {
-  const root = rootFiber();
-  if (!root) return null;
-  const container = findFiber(root, (fiber) => fiber?.memoizedProps?.navID === CONTAINER_NAV_ID);
+  const container = findMenuContainer();
   if (!container) return null;
 
-  const inner = findFiber(container, (fiber) => {
-    const props = fiber?.memoizedProps;
-    return Boolean(props && props.bLoggedIn !== undefined && props.open !== undefined && "popup" in props && typeof fiber.type === "function");
-  });
+  // Steam builds the rows in the inner loggedIn/menuOpen renderer. The parent
+  // does not receive that array, and other plugins already wrap the parent.
+  const inner = findFiber(container, isInnerMenuFiber);
   if (inner) return inner;
-  if (typeof container.return?.type === "function") return container.return;
-  return container;
+  return findFiber(container, isLegacyMenuFiber);
 };
 
 const tryPatch = () => {
@@ -280,35 +345,55 @@ const tryPatch = () => {
   if (typeof document === "undefined") return;
   if ((window as any).SteamUIStore && !isGamepadUi()) return;
   try {
+    const container = findMenuContainer();
+    if (!container) {
+      lastError = "Steam menu container was not found";
+      return;
+    }
     const host = findMenuHost();
-    if (!host) return;
+    if (!host) {
+      lastError = "Steam menu renderer was not found";
+      return;
+    }
     patchFiber(host);
-    lastError = null;
+    if (chainHasActiveWrapper(host.type) || isActiveWrapper(host.type)) lastError = null;
+    else lastError = "Steam menu renderer could not be patched";
   } catch (error) {
     lastError = error instanceof Error ? error.message : String(error);
     console.warn("Decky File Manager: could not patch the Steam menu", error);
   }
 };
 
-const restorePatches = () => {
-  for (const { fiber, original } of patchedFibers) {
-    try {
-      if (isWrapped(fiber.type)) fiber.type = original;
-      if (fiber.alternate && isWrapped(fiber.alternate.type)) fiber.alternate.type = original;
-      refreshFiber(fiber);
-    } catch {
-      /* fiber may already be gone */
+const restoreFiber = (fiber: Fiber | null | undefined) => {
+  if (!fiber) return;
+  try {
+    deactivateChain(fiber.type);
+    if (isOurWrapper(fiber.type) && typeof fiber.type.original === "function") {
+      fiber.type = fiber.type.original;
     }
+    const alternate = fiber.alternate;
+    if (!alternate) return;
+    deactivateChain(alternate.type);
+    if (isOurWrapper(alternate.type) && typeof alternate.type.original === "function") {
+      alternate.type = alternate.type.original;
+    }
+  } catch {
+    /* fiber may already be gone */
   }
+};
+
+const restorePatches = () => {
+  setOurWrappersActive(false);
+  for (const { fiber } of patchedFibers) restoreFiber(fiber);
   patchedFibers.length = 0;
 };
 
 export function enableMainMenuPin(): void {
   enabled = true;
   lastError = null;
+  setOurWrappersActive(true);
   if (!timer) timer = setInterval(tryPatch, RETRY_MS);
   tryPatch();
-  refreshFiber(findMenuHost());
 }
 
 export function disableMainMenuPin(): void {
@@ -320,7 +405,7 @@ export function disableMainMenuPin(): void {
   try {
     const host = findMenuHost();
     restorePatches();
-    refreshFiber(host);
+    restoreFiber(host);
   } catch (error) {
     console.warn("Decky File Manager: could not remove the Steam menu entry", error);
     restorePatches();
