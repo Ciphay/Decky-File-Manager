@@ -34,13 +34,28 @@ class Lifecycle(FilePicker):
         return data if isinstance(data, dict) else {}
 
     def _load_settings(self) -> None:
-        self._settings = {"default_path": user_home()}
-        default_path = self._read_json(self._settings_file).get("default_path")
+        self._settings = {"default_path": user_home(), "pin_to_steam_menu": False}
+        stored = self._read_json(self._settings_file)
+        default_path = stored.get("default_path")
         if isinstance(default_path, str) and default_path.strip():
             self._settings["default_path"] = os.path.abspath(expand_user_path(default_path))
+        pin = stored.get("pin_to_steam_menu")
+        if isinstance(pin, bool):
+            self._settings["pin_to_steam_menu"] = pin
 
     def _save_settings(self) -> None:
         self._write_json_atomic(self._settings_file, self._settings)
+
+    async def get_settings(self) -> dict:
+        return {
+            "default_path": self._settings.get("default_path") or user_home(),
+            "pin_to_steam_menu": bool(self._settings.get("pin_to_steam_menu")),
+        }
+
+    async def set_pin_to_steam_menu(self, enabled: bool) -> dict:
+        self._settings["pin_to_steam_menu"] = bool(enabled)
+        self._save_settings()
+        return {"success": True, "pin_to_steam_menu": self._settings["pin_to_steam_menu"]}
 
     def _load_runtime_state(self) -> None:
         data = self._read_json(self._runtime_file)

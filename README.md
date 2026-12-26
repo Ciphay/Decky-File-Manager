@@ -55,6 +55,19 @@ It provides:
 * Improved focus management
 * Layout optimized for Gaming Mode
 
+### Pin to Steam Menu
+
+The plugin settings include an optional **Pin to Steam Menu** toggle.
+When it is enabled, a **File Manager** entry is added to Steam's main left-side menu so the existing full-screen file manager can be opened without going through the Decky Quick Access Menu first.
+The preference is stored with the plugin settings and is restored after Steam or Decky restarts.
+Disabling the toggle, reloading the plugin, or unloading it removes the menu entry.
+
+Decky Loader does not provide an official API for Steam's main menu.
+This feature uses the same React-tree injection pattern already used by other Decky plugins, anchored on Steam's `MainNavMenuContainer`.
+Steam client updates can change that private structure.
+If injection is unavailable, the entry is skipped and File Manager remains available from the plugin panel.
+The plugin does not modify Steam's installed files, JavaScript bundles, or launch flags.
+
 ## Controls
 
 | Button | Action |

@@ -9,8 +9,9 @@ import { startBackgroundPolling } from "./backgroundPolling";
 import { PICK_ROUTE, installFileDialogHook } from "./fileDialog/fileDialogHook";
 import PickRoute from "./fileDialog/PickRoute";
 import { installExplorerHooks } from "./fileDialog/explorerHooks";
-import { isGamescopeSession } from "./api";
+import { getSettings, isGamescopeSession } from "./api";
 import { installFolderMenus } from "./steamMenus/folderMenus";
+import { disableMainMenuPin, syncMainMenuPin } from "./steamMenus/mainMenuPin";
 
 const ROUTES: Array<[string, ComponentType]> = [
   ["/steam-os-file-manager", FileManagerPage],
@@ -33,6 +34,11 @@ export default definePlugin(() => {
       if (session?.gamescope && !dismounted) restoreFolderMenus = installFolderMenus();
     })
     .catch(() => undefined);
+  getSettings()
+    .then((settings) => {
+      if (!dismounted) syncMainMenuPin(Boolean(settings?.pin_to_steam_menu));
+    })
+    .catch(() => undefined);
 
   return {
     name: "Decky File Manager",
@@ -43,6 +49,7 @@ export default definePlugin(() => {
       restoreFileDialog();
       restoreExplorer();
       dismounted = true;
+      disableMainMenuPin();
       restoreFolderMenus();
       unpatchLibraryContextMenu();
       ROUTES.forEach(([path]) => routerHook.removeRoute(path));

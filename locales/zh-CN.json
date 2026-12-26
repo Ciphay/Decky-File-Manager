@@ -151,5 +151,8 @@
   "drive.password.wrong": "密码错误，请重试。",
   "drive.error.unmount": "无法卸载设备",
   "drive.error.rename": "无法重命名驱动器",
-  "action.confirm": "确认"
+  "action.confirm": "确认",
+  "settings.pin_to_steam_menu": "固定到 Steam 菜单",
+  "settings.pin_to_steam_menu_desc": "在 Steam 主菜单中显示文件管理器。",
+  "settings.pin_to_steam_menu_unavailable": "无法更新 Steam 菜单。请改从此面板打开文件管理器。"
 }
