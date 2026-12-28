@@ -220,7 +220,6 @@ const patchManageSubmenu = (component: Function) =>
   });
 
 export default function installLibraryContextMenu(): () => void {
-  // Decky Loader 4 can look inside Steam's ES modules; Loader 3 only exposes Webpack exports.
   const { findVar } = deckyUI as typeof deckyUI & {
     findVar?: (filter: (candidate: unknown) => boolean) => unknown;
   };

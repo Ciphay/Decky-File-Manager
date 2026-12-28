@@ -14,7 +14,7 @@ import { unregisterSteamCallback } from "../utils/steamInput";
 
 const BUTTON_B = 1;
 const BUTTON_Y = 3;
-const LONG_PRESS_MS = 200;
+export const LONG_PRESS_MS = 200;
 const RECENT_OVERLAY_MS = 400;
 
 const OUTSIDE_OVERLAY_SELECTOR = [

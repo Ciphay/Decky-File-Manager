@@ -70,12 +70,12 @@ The plugin does not modify Steam's installed files, JavaScript bundles, or launc
 
 ## Controls
 
-| Button | Action |
-|---|---|
-| **X** | Open folder |
-| **O** | Go up one directory (hold to exit the plugin) |
-| **△** | Options menu |
-| **D-pad** | Navigate, and move between panels |
+| Button | Keyboard | Action |
+|---|---|---|
+| **X** | **Enter** | Open folder |
+| **O** | **Esc** | Go up one directory (hold to exit the plugin) |
+| **△** | **F4** | Options menu |
+| **D-pad** | **Arrow keys** | Navigate, and move between panels |
 
 ## Languages
 

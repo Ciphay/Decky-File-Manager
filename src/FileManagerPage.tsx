@@ -15,6 +15,7 @@ import { useDialogContent } from "./hooks/useDialogContent";
 import { useDriveActions } from "./hooks/useDriveActions";
 import { useDrives } from "./hooks/useDrives";
 import { useGamepadButtons } from "./hooks/useGamepadButtons";
+import { useKeyboardButtons } from "./hooks/useKeyboardButtons";
 import { useInputGuards } from "./hooks/useInputGuards";
 import { useItemActions } from "./hooks/useItemActions";
 import { readLaunchParams, useLaunchParams, useSelectionAction } from "./hooks/useLaunchParams";
@@ -244,6 +245,21 @@ function FileManagerPage({ pick }: { pick?: PickSession } = {}) {
     suppressPathFocus: () => suppressPathFocus(220),
   });
 
+  const keyboardButtons = useKeyboardButtons({
+    hasDialog,
+    isTypingPath: () => {
+      const input = pathBar.getInput();
+      return !!input && input.ownerDocument.activeElement === input;
+    },
+    leavePathInput: () => {
+      suppressPathFocus(220);
+      pathBar.rejectFocus();
+    },
+    openContextMenu: openMenuForFocused,
+    goBack,
+    exitPlugin,
+  });
+
   const handleFooterBack = useCallback(() => {
     if (!closeTopOverlay()) goBack();
   }, [closeTopOverlay, goBack]);
@@ -295,6 +311,8 @@ function FileManagerPage({ pick }: { pick?: PickSession } = {}) {
         <Focusable
           style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}
           navEntryPreferPosition={NavEntryPositionPreferences.FIRST}
+          onButtonDown={keyboardButtons.onButtonDown}
+          onButtonUp={keyboardButtons.onButtonUp}
           onCancel={() => undefined}
           onCancelButton={() => undefined}
           onCancelActionDescription={t("action.back")}

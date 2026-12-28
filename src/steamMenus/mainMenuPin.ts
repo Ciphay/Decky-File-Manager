@@ -106,7 +106,6 @@ const rootFiber = (): Fiber | null => {
       if (fromUi) return fromUi as Fiber;
     }
   } catch {
-    /* fall through to a fiber walk */
   }
   try {
     for (const el of Array.from(document.querySelectorAll("*"))) {
@@ -117,7 +116,6 @@ const rootFiber = (): Fiber | null => {
       if (fiber) return fiber;
     }
   } catch {
-    /* Steam UI is unavailable */
   }
   return null;
 };
@@ -132,7 +130,6 @@ const findFiber = (root: Fiber | null, pred: (fiber: Fiber) => boolean): Fiber |
     try {
       if (pred(fiber)) return fiber;
     } catch {
-      /* skip a single bad node */
     }
     if (fiber.child) stack.push(fiber.child);
     if (fiber.sibling) stack.push(fiber.sibling);
@@ -150,7 +147,6 @@ const deepFind = (node: unknown, pred: (value: any) => boolean): any => {
     try {
       if (pred(current)) return current;
     } catch {
-      /* skip */
     }
     if (Array.isArray(current)) {
       for (const child of current) stack.push(child);
@@ -333,8 +329,6 @@ const findMenuHost = (): Fiber | null => {
   const container = findMenuContainer();
   if (!container) return null;
 
-  // Steam builds the rows in the inner loggedIn/menuOpen renderer. The parent
-  // does not receive that array, and other plugins already wrap the parent.
   const inner = findFiber(container, isInnerMenuFiber);
   if (inner) return inner;
   return findFiber(container, isLegacyMenuFiber);
@@ -378,7 +372,6 @@ const restoreFiber = (fiber: Fiber | null | undefined) => {
       alternate.type = alternate.type.original;
     }
   } catch {
-    /* fiber may already be gone */
   }
 };
 
